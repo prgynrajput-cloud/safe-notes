@@ -1,0 +1,56 @@
+<!doctype html><html lang="hi-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>Safed Notes</title><link rel="manifest" href="manifest.json"><style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#fff;color:#1c1c1e}
+#app{display:flex;height:100%;border:10px solid #fff;outline:1px solid #ddd;outline-offset:-10px}
+aside{width:250px;border-right:1px solid #e5e5ea;display:flex;flex-direction:column;padding:8px;gap:8px}
+.hide aside{display:none}#list{overflow:auto;flex:1}#list div{padding:12px;border-radius:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#list .on{background:#ffe8a3}
+main{flex:1;display:flex;flex-direction:column;min-width:0}nav{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid #e5e5ea}
+button,select,input{font:inherit;border:1px solid #e5e5ea;background:#fff;color:inherit;border-radius:8px;padding:8px 11px}button.on{background:#ffd54a}
+#scroll{flex:1;overflow:auto}#page{position:relative;max-width:800px;margin:auto}#ed{outline:0;padding:24px;font-size:18px;line-height:1.6}
+#ed img{max-width:100%;border-radius:10px;display:block;margin:10px 0}h1{font-size:30px;margin:8px 0}h2{font-size:23px;margin:8px 0}
+canvas{position:absolute;left:0;top:0;pointer-events:none}.draw canvas{pointer-events:auto;touch-action:none}</style></head><body>
+<div id="app"><aside><button id="new">＋ Naya note</button><input id="q" placeholder="Search"><div id="list"></div><button id="exp">Backup save</button><button id="imp">Backup wapas lao</button></aside>
+<main><nav><button id="side">☰</button><button id="type" class="on">⌨ Type</button><button id="pen">✒ Pen</button><button id="hl">🖍 Marker</button><button id="er">Eraser</button><input type="color" id="col" value="#1c1c1e"><select id="size"><option value="2">Patla</option><option value="3.5" selected>Medium</option><option value="6">Mota</option></select><button id="undo">↶ Stroke</button>
+<select id="sty"><option value="p">Normal</option><option value="h1">Title</option><option value="h2">Heading</option></select><button data-c="bold"><b>B</b></button><button data-c="italic"><i>I</i></button><button data-c="underline"><u>U</u></button><button data-c="insertUnorderedList">• List</button><button id="chk">☐</button><button id="img">🖼 Photo</button><button id="more">＋ Jagah</button><button id="del">🗑</button></nav>
+<div id="scroll"><div id="page"><div id="ed" contenteditable></div><canvas></canvas></div></div></main></div>
+<input type="file" id="file" accept="image/*" hidden><input type="file" id="bk" accept=".json" hidden>
+<script>
+const $=i=>document.getElementById(i),ed=$('ed'),page=$('page'),cv=document.querySelector('canvas'),g=cv.getContext('2d');
+let db,notes=[],n,tool='type',s=null,ty=0,timer;
+const store=()=>db.transaction('n','readwrite').objectStore('n');
+function save(){clearTimeout(timer);const note=n;note.html=ed.innerHTML;note.t=Date.now();const r=store().put(note);r.onerror=()=>alert('Save nahi hua. Storage check karein.');list()}
+const later=()=>{clearTimeout(timer);timer=setTimeout(save,400)};
+function title(x){const d=document.createElement('div');d.innerHTML=x.html.replace(/</g,' <');return d.textContent.trim().slice(0,40)||'Naya note'}
+function list(){const q=$('q').value.toLowerCase();$('list').replaceChildren(...[...notes].sort((a,b)=>b.t-a.t).filter(x=>title(x).toLowerCase().includes(q)||x.html.toLowerCase().includes(q)).map(x=>{const d=document.createElement('div');d.textContent=title(x);d.className=x===n?'on':'';d.onclick=()=>{save();open(x)};return d}))}
+function open(x){n=x;ed.innerHTML=x.html;fit();list()}
+function add(){const x={id:Date.now(),html:'<h1><br></h1>',ink:[],h:1400,t:Date.now()};notes.push(x);open(x);save()}
+function fit(){const w=page.clientWidth;ed.style.minHeight=n.h*w/800+'px';const h=ed.offsetHeight,r=Math.min(devicePixelRatio,2);cv.width=w*r;cv.height=h*r;cv.style.width=w+'px';cv.style.height=h+'px';g.setTransform(r*w/800,0,0,r*w/800,0,0);paint()}
+function line(k){const p=k.p;g.globalCompositeOperation='source-over';g.globalAlpha=k.hl?.3:1;g.strokeStyle=k.c;g.lineCap=g.lineJoin='round';
+if(k.hl){g.lineWidth=k.w*5;g.beginPath();g.moveTo(p[0][0],p[0][1]);p.forEach(a=>g.lineTo(a[0],a[1]));g.stroke();return}
+let x=p[0][0],y=p[0][1];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;g.lineWidth=k.w*(.5+a[2]);g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(a[0],a[1],mx,my);g.stroke();x=mx;y=my}
+const z=p[p.length-1];g.beginPath();g.moveTo(x,y);g.lineTo(z[0]+.1,z[1]);g.stroke()}
+function paint(){g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.restore();n.ink.forEach(line);if(s&&s.p)line(s)}
+const pt=e=>{const r=cv.getBoundingClientRect(),f=800/r.width;return[(e.clientX-r.left)*f,(e.clientY-r.top)*f,e.pressure||.5]};
+function erase(e){const[x,y]=pt(e),l=n.ink.length;n.ink=n.ink.filter(k=>!k.p.some(a=>Math.hypot(a[0]-x,a[1]-y)<14));if(l!==n.ink.length)paint()}
+cv.onpointerdown=e=>{if(e.pointerType==='touch'){ty=e.clientY;return}cv.setPointerCapture(e.pointerId);if(tool==='er'||e.buttons&34){s={er:1};erase(e)}else s={c:$('col').value,w:+$('size').value,hl:tool==='hl',p:[pt(e)]}};
+cv.onpointermove=e=>{if(e.pointerType==='touch'){$('scroll').scrollTop-=e.clientY-ty;ty=e.clientY;return}if(!s)return;for(const c of (e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])){if(s.er){erase(c);continue}const a=s.p[s.p.length-1],b=pt(c);s.p.push(a.map((v,i)=>v+(b[i]-v)*.55))}if(!s.er)paint()};
+cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerType==='touch'||!s)return;if(!s.er){const p=s.p;for(let j=0;j<2;j++)for(let i=1;i<p.length-1;i++)p[i]=p[i].map((v,m)=>(p[i-1][m]+2*v+p[i+1][m])/4);n.ink.push(s)}s=null;paint();save()};
+['type','pen','hl','er'].forEach(t=>$(t).onclick=()=>{$(tool).classList.remove('on');tool=t;$(t).classList.add('on');page.className=t==='type'?'':'draw';if(t!=='type')ed.blur()});
+document.querySelectorAll('nav button').forEach(b=>b.onpointerdown=e=>e.preventDefault());
+const cmd=(c,v)=>{ed.focus();document.execCommand(c,false,v);later()};
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>cmd(b.dataset.c));
+$('sty').onchange=e=>cmd('formatBlock',e.target.value);$('chk').onclick=()=>cmd('insertText','☐ ');
+ed.onclick=e=>{const t=e.target;if(t.tagName==='IMG'){t.style.width={'':'60%','60%':'35%','35%':''}[t.style.width];later();setTimeout(fit,50)}
+const sel=getSelection(),a=sel.anchorNode,i=sel.anchorOffset-1;if(a?.nodeType===3&&sel.isCollapsed&&'☐☑'.includes(a.data[i]||'x')){a.replaceData(i,1,a.data[i]==='☐'?'☑':'☐');later()}};
+ed.oninput=()=>{later();if(ed.offsetHeight>parseFloat(cv.style.height))fit()};
+$('img').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await createImageBitmap(f),k=Math.min(1,1400/b.width),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);const im=new Image();im.onload=()=>{fit();save()};im.src=c.toDataURL('image/jpeg',.85);ed.append(im,document.createElement('p'));e.target.value=''};
+$('undo').onclick=()=>{n.ink.pop();paint();save()};$('more').onclick=()=>{n.h+=800;fit();save()};
+$('new').onclick=()=>{save();add()};$('q').oninput=list;$('side').onclick=()=>{$('app').classList.toggle('hide');fit()};
+$('del').onclick=()=>{if(!confirm('Ye note delete karein?'))return;clearTimeout(timer);store().delete(n.id);notes=notes.filter(x=>x!==n);notes.length?open(notes[0]):add()};
+$('exp').onclick=()=>{save();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(notes)],{type:'application/json'}));a.download='notes-backup.json';a.click()};
+$('imp').onclick=()=>$('bk').click();
+$('bk').onchange=async e=>{try{for(const x of JSON.parse(await e.target.files[0].text())){const i=notes.findIndex(y=>y.id===x.id);i<0?notes.push(x):notes[i]=x;store().put(x)}open(notes[0])}catch{alert('Ye backup file padhi nahi gayi.')}};
+const r=indexedDB.open('safed',1);r.onupgradeneeded=()=>r.result.createObjectStore('n',{keyPath:'id'});
+r.onsuccess=()=>{db=r.result;const q=store().getAll();q.onsuccess=()=>{notes=q.result;notes.length?open(notes.sort((a,b)=>b.t-a.t)[0]):add();onresize=fit}};
+navigator.serviceWorker?.register('sw.js').catch(()=>{});navigator.storage?.persist?.();
+</script></body></html>
